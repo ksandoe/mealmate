@@ -94,3 +94,10 @@ npx serverless deploy
 `serverless.yml` creates an HTTP API (`/api/{proxy+}`) with permissive
 CORS for the Amplify-hosted client. Point the client at the printed
 endpoint via `VITE_API_URL` and rebuild/redeploy the frontend.
+
+> **Env var caveat:** `serverless.yml` declares `SUPABASE_URL` /
+> `SUPABASE_SECRET_KEY` with empty defaults. If you prefer setting them
+> in the AWS console (Lambda → Configuration → Environment variables),
+> note that **every `serverless deploy` overwrites them** — either
+> export them locally before deploying, or re-set them in the console
+> afterwards (or via `aws lambda update-function-configuration`).

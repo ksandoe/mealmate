@@ -34,3 +34,6 @@ coverage/
 # Misc
 *.bak
 *.tmp
+
+# Serverless Framework build dir (contains resolved env vars)
+.serverless/

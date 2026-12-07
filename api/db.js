@@ -4,8 +4,8 @@
 // never touch Supabase directly.
 
 const path = require('path');
-require('dotenv').config({ path: [
-  path.join(__dirname, '.env'),        // api/.env: SUPABASE_SECRET_KEY
+require('dotenv').config({ quiet: true, path: [
+  path.join(__dirname, '.env'),        // api/.env: SUPABASE_SECRET_KEY (local dev only - excluded from the Lambda package)
   path.join(__dirname, '..', '.env')   // root .env: VITE_SUPABASE_URL fallback
 ] });
 
