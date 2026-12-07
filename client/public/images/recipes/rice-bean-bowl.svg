@@ -1,6 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300">
-  <rect width="400" height="300" fill="#A1887F"/>
-  <circle cx="200" cy="150" r="105" fill="#EFEBE9" stroke="#4E342E" stroke-width="4"/>
-  <circle cx="200" cy="150" r="85" fill="none" stroke="#4E342E" stroke-width="2" stroke-dasharray="6 6" opacity="0.5"/>
-  <text x="200" y="160" font-family="sans-serif" font-size="30" font-weight="700" text-anchor="middle" fill="#4E342E">RICE & BEAN</text><text x="200" y="194" font-family="sans-serif" font-size="30" font-weight="700" text-anchor="middle" fill="#4E342E">BOWL</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="240" viewBox="0 0 720 240">
+  <rect width="720" height="240" fill="#9C7E6D"/>
+  <ellipse cx="590" cy="120" rx="150" ry="150" fill="#EFE6E0"/>
+  <ellipse cx="590" cy="120" rx="120" ry="120" fill="none" stroke="#3E2723" stroke-width="3" stroke-dasharray="8 8" opacity="0.45"/>
+  <ellipse cx="590" cy="120" rx="80" ry="80" fill="#9C7E6D" opacity="0.28"/>
+  <text x="48" y="93" font-family="Arial,Helvetica,sans-serif" font-size="44" font-weight="800" letter-spacing="1" fill="#3E2723">RICE &</text><text x="48" y="143" font-family="Arial,Helvetica,sans-serif" font-size="44" font-weight="800" letter-spacing="1" fill="#3E2723">BEAN BOWL</text>
 </svg>
