@@ -8,12 +8,10 @@ deduction on "Mark as Cooked," and deployment to AWS.
 
 ## Live URL
 
-**Frontend (AWS Amplify):** _<deployed Amplify URL goes here>_
-e.g. `https://main.xxxx.amplifyapp.com`
+**Frontend (AWS Amplify):** https://main.d33di3ccjdie8m.amplifyapp.com
 
 **API (AWS Lambda via Serverless Framework):**
-_<deployed HTTP API base URL goes here>_
-e.g. `https://xxxx.execute-api.us-east-1.amazonaws.com`
+https://w0wh2i0xl6.execute-api.us-east-1.amazonaws.com
 
 ## Demo credentials
 
