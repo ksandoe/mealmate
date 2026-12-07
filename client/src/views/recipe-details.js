@@ -1,18 +1,27 @@
-// Recipe Details view: instructions, appliances, missing items,
-// and the Macro/Calorie Tracker. Fetches the recipe from the API.
+// Recipe Details view: photo, instructions, appliances, missing
+// items, Macro/Calorie Tracker, save heart, and "Mark as Cooked"
+// which deducts used ingredients from the pantry. Unspecified
+// quantities trigger the all-red confirmation modal (spec rule).
 
-import { getRecipe, addGroceryItem } from '../services/api.js';
+import { getRecipe, addGroceryItem, cookRecipe, saveRecipe, unsaveRecipe } from '../services/api.js';
 import {
   state,
   escapeHtml,
   normalizeName,
   showAppError,
   showView,
-  registerViewRefresh
+  registerViewRefresh,
+  confirmDanger
 } from '../state.js';
 import { matchRecipe } from './find-meals.js';
+import { refreshPantry } from './manage-food.js';
 
-const pantryNames = () => state.pantry.map(item => item.ingredientName);
+const pantryRowsFor = (recipe) => {
+  const required = recipe.ingredients
+    .filter(ing => !ing.isStaple)
+    .map(ing => normalizeName(ing.name));
+  return state.pantry.filter(item => required.includes(normalizeName(item.ingredientName)));
+};
 
 const renderDetail = async () => {
   const container = document.getElementById('recipe-detail-content');
@@ -34,16 +43,24 @@ const renderDetail = async () => {
     return;
   }
 
-  const { matchPercent, missing } = matchRecipe(recipe, pantryNames());
-  const haveSet = new Set(pantryNames().map(normalizeName));
+  const { matchPercent, missing } = matchRecipe(recipe, pantryRowsFor(recipe).map(i => i.ingredientName));
+  const haveSet = new Set(state.pantry.map(i => normalizeName(i.ingredientName)));
   const n = recipe.nutrition || { calories: 0, proteinGrams: 0, carbsGrams: 0, fatGrams: 0 };
+  const isSaved = state.savedRecipeIds.has(recipe.recipeId);
 
   container.innerHTML = `
     <header class="detail-header">
-      <h3>${escapeHtml(recipe.recipeName)}</h3>
+      <img class="detail-photo" src="${escapeHtml(recipe.imageUrl)}"
+           alt="Photo of ${escapeHtml(recipe.recipeName)}">
+      <h3>${escapeHtml(recipe.recipeName)}
+        <button type="button" id="detail-save" class="save-btn ${isSaved ? 'saved' : ''}"
+                aria-label="${isSaved ? 'Unsave' : 'Save'} recipe">
+          ${isSaved ? '&#10084;' : '&#9825;'}
+        </button>
+      </h3>
       <p class="meta">
         Prep ${recipe.prepTimeMinutes} min &middot; Cook ${recipe.cookTimeMinutes} min
-        &middot; ~$${recipe.estimatedCost.toFixed(2)}
+        &middot; ~$${recipe.portionEstimatedCost.toFixed(2)} per portion
       </p>
       <p class="meta">
         Appliances: ${escapeHtml(recipe.requiredAppliances.join(', '))}
@@ -85,16 +102,35 @@ const renderDetail = async () => {
       <h4>Instructions</h4>
       <p class="instructions">${escapeHtml(recipe.stepInstructions).replaceAll('\n', '<br>')}</p>
     </section>
+
+    <button id="mark-cooked" class="btn-primary btn-block">Mark as Cooked</button>
   `;
+
+  document.getElementById('detail-save').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    const saved = state.savedRecipeIds.has(recipe.recipeId);
+    try {
+      if (saved) {
+        await unsaveRecipe(state.user.userId, recipe.recipeId);
+        state.savedRecipeIds.delete(recipe.recipeId);
+      } else {
+        await saveRecipe(state.user.userId, recipe.recipeId);
+        state.savedRecipeIds.add(recipe.recipeId);
+      }
+      btn.classList.toggle('saved', !saved);
+      btn.innerHTML = !saved ? '&#10084;' : '&#9825;';
+    } catch (err) {
+      showAppError(err);
+    }
+  });
 
   const addMissingBtn = document.getElementById('add-missing');
   if (addMissingBtn) {
     addMissingBtn.addEventListener('click', async () => {
       addMissingBtn.disabled = true;
       try {
-        // API merges duplicates by name, so just POST each missing item.
         await Promise.all(
-          missing.map(name => addGroceryItem(state.profile.profileId, name))
+          missing.map(name => addGroceryItem(state.user.userId, name))
         );
         showView('shopping');
       } catch (err) {
@@ -103,13 +139,46 @@ const renderDetail = async () => {
       }
     });
   }
+
+  // Mark as Cooked: deducts the recipe's non-staple ingredients from
+  // the pantry. Red confirmation modal when any deducted item has an
+  // unspecified quantity (spec rule).
+  document.getElementById('mark-cooked').addEventListener('click', async () => {
+    const used = pantryRowsFor(recipe);
+    if (used.length === 0) {
+      alert('None of this recipe\'s ingredients are in your pantry.');
+      return;
+    }
+
+    const unspecified = used.filter(item => !item.quantityStatus);
+    if (unspecified.length > 0) {
+      const ok = await confirmDanger({
+        title: 'Mark as Cooked?',
+        message:
+          `${unspecified.length} ingredient(s) have no quantity ` +
+          `(${unspecified.map(i => i.ingredientName).join(', ')}). ` +
+          `They will be removed from your pantry anyway. Continue?`,
+        confirmText: 'Cook & Remove'
+      });
+      if (!ok) return;
+    }
+
+    try {
+      const { removed } = await cookRecipe(recipe.recipeId, state.user.userId);
+      await refreshPantry();
+      alert(removed.length > 0
+        ? `Removed from pantry: ${removed.join(', ')}`
+        : 'Marked as cooked.');
+      renderDetail();
+    } catch (err) {
+      showAppError(err);
+    }
+  });
 };
 
 export const setupRecipeDetails = () => {
   document.getElementById('back-to-results').addEventListener('click', () => {
     showView('find-meals');
   });
-
-  // Re-render whenever the details view becomes visible.
   registerViewRefresh('recipe-details', renderDetail);
 };

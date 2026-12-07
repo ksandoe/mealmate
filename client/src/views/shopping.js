@@ -92,7 +92,7 @@ const renderDeals = () => {
 const loadShopping = async () => {
   try {
     [state.shoppingList, state.deals] = await Promise.all([
-      getGroceryList(state.profile.profileId),
+      getGroceryList(state.user.userId),
       getDeals()
     ]);
     renderShoppingList();
@@ -119,7 +119,7 @@ export const setupShopping = () => {
     }
     showFieldError('shopping-error', '');
     try {
-      await addGroceryItem(state.profile.profileId, name);
+      await addGroceryItem(state.user.userId, name);
       input.value = '';
       await loadShopping();
     } catch (err) {
@@ -135,7 +135,7 @@ export const setupShopping = () => {
       return;
     }
     try {
-      const { moved } = await checkout(state.profile.profileId);
+      const { moved } = await checkout(state.user.userId);
       await Promise.all([loadShopping(), refreshPantry()]);
       alert(`Moved ${moved} item(s) into your pantry.`);
     } catch (err) {

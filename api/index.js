@@ -12,14 +12,17 @@ app.use(express.json());
 app.get('/', (req, res) => {
   res.json({
     message: 'MealMate API',
-    version: '0.2.0',
+    version: '0.3.0',
     endpoints: {
-      profile: '/api/profile',
+      auth: '/api/auth',
+      account: '/api/account',
       recipes: '/api/recipes',
       recipeSearch: '/api/recipes/search',
+      savedRecipes: '/api/saved-recipes',
       pantry: '/api/pantry',
       groceryList: '/api/grocery-list',
       deals: '/api/deals',
+      ingredients: '/api/ingredients',
       health: '/api/health'
     }
   });
@@ -30,11 +33,14 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
 
-app.use('/api/profile', require('./routes/profile'));
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/account', require('./routes/account'));
 app.use('/api/recipes', require('./routes/recipes'));
+app.use('/api/saved-recipes', require('./routes/saved-recipes'));
 app.use('/api/pantry', require('./routes/pantry'));
 app.use('/api/grocery-list', require('./routes/grocery-list'));
 app.use('/api/deals', require('./routes/deals'));
+app.use('/api/ingredients', require('./routes/ingredients'));
 
 // 404 for unmatched routes
 app.use((req, res) => {
@@ -48,7 +54,11 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: err.message || 'Something went wrong!' });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`MealMate API server running on http://localhost:${PORT}`);
-});
+// Standalone mode: skip listen() when imported by the Lambda handler.
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`MealMate API server running on http://localhost:${PORT}`);
+  });
+}
+
+module.exports = app;

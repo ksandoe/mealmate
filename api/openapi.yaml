@@ -1,20 +1,24 @@
 openapi: 3.0.3
 info:
   title: MealMate API
-  version: 0.2.0
-  description: |
-    Local REST API for MealMate Prototype 2. The server is the only
-    component that talks to Supabase (service role key); the client app
-    calls these endpoints and never touches the database directly.
+  version: 3.0.0
+  description: >
+    Local REST API for the MealMate app (Spec 3). Express on Node, backed by
+    Supabase (Postgres). Auth is demo-grade: login returns the account object
+    and the client keeps it in sessionStorage; all data routes take the
+    user_id explicitly.
 servers:
   - url: http://localhost:3001
-
+    description: Local development
 tags:
-  - name: profile
+  - name: auth
+  - name: account
   - name: recipes
+  - name: saved
   - name: pantry
-  - name: grocery-list
+  - name: shopping
   - name: deals
+  - name: ingredients
   - name: meta
 
 paths:
@@ -24,39 +28,75 @@ paths:
       summary: Liveness check
       responses:
         '200':
-          description: API is running
+          description: API is up
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  status: { type: string, example: ok }
-              example: { status: ok }
+              example: { status: ok, version: 3 }
 
-  /api/profile:
-    get:
-      tags: [profile]
-      summary: Get the default local profile
-      description: Returns the first profile, creating a blank one if none exists.
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Create a user account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, email, password]
+              properties:
+                username: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 6 }
+                phoneNumber: { type: string, nullable: true }
+            example: { username: wildcat1, email: wildcat@csuchico.edu, password: password123 }
+      responses:
+        '201':
+          description: Account created; returns the account (no hash)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserAccount' }
+        '400': { description: 'Validation failed or username/email already taken' }
+
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Log in with username or email + password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identifier, password]
+              properties:
+                identifier: { type: string, description: username or email }
+                password: { type: string }
+            example: { identifier: wildcat1, password: password123 }
       responses:
         '200':
-          description: The default profile
+          description: Authenticated; returns the account
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ProfileResponse' }
-              example:
-                profile:
-                  profile_id: a1111111-1111-4111-8111-111111111111
-                  saved_dietary_restrictions: vegetarian
-                  equipment_preferences: microwave,stove
-                  created_at: '2026-11-13T18:43:28.871674+00:00'
+              schema: { $ref: '#/components/schemas/UserAccount' }
+        '401': { description: Invalid credentials }
 
-  /api/profile/{id}:
+  /api/account/{id}:
+    get:
+      tags: [account]
+      summary: Get an account by user_id
+      parameters: [{ $ref: '#/components/parameters/UserIdPath' }]
+      responses:
+        '200':
+          description: The account
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserAccount' }
+        '404': { $ref: '#/components/responses/NotFound' }
     put:
-      tags: [profile]
-      summary: Save profile settings
-      parameters:
-        - $ref: '#/components/parameters/IdParam'
+      tags: [account]
+      summary: Update account fields (credentials and/or preferences)
+      parameters: [{ $ref: '#/components/parameters/UserIdPath' }]
       requestBody:
         required: true
         content:
@@ -64,190 +104,242 @@ paths:
             schema:
               type: object
               properties:
-                savedDietaryRestrictions: { type: string, example: 'vegetarian,gluten-free' }
-                equipmentPreferences: { type: string, example: 'microwave,stove' }
-            example: { savedDietaryRestrictions: 'nut-free', equipmentPreferences: 'microwave' }
+                username: { type: string }
+                email: { type: string, format: email }
+                phoneNumber: { type: string, nullable: true }
+                password: { type: string, minLength: 6, description: re-hashed server-side }
+                savedDietaryPreferences: { type: array, items: { type: string } }
+                equipmentPreferences: { type: string, description: comma-separated }
+            example: { savedDietaryPreferences: ['vegetarian'], equipmentPreferences: 'microwave,air-fryer' }
       responses:
         '200':
-          description: Updated profile
+          description: Updated account
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ProfileResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+              schema: { $ref: '#/components/schemas/UserAccount' }
         '404': { $ref: '#/components/responses/NotFound' }
 
   /api/recipes:
     get:
       tags: [recipes]
-      summary: List preset recipes (optionally filtered)
-      parameters:
-        - $ref: '#/components/parameters/MaxCost'
-        - $ref: '#/components/parameters/MaxCookTime'
-        - $ref: '#/components/parameters/Dietary'
-        - $ref: '#/components/parameters/Equipment'
+      summary: List all preset recipes
       responses:
         '200':
-          description: Recipes with embedded nutrition and ingredients
+          description: Array of recipes (each embeds ingredient + nutrition rows)
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  recipes:
-                    type: array
-                    items: { $ref: '#/components/schemas/Recipe' }
+                type: array
+                items: { $ref: '#/components/schemas/Recipe' }
 
   /api/recipes/search:
     get:
       tags: [recipes]
-      summary: Match recipes against available ingredients
-      description: |
-        Computes a match percentage per recipe. Staple ingredients
-        (is_staple=TRUE: salt, oil, etc.) are ignored. If `ingredients`
-        is omitted, the profile's pantry is used instead.
+      summary: Match recipes against entered or pantry ingredients
       parameters:
         - name: ingredients
           in: query
-          schema: { type: string, example: 'eggs,milk,bread' }
-          description: Comma-separated ingredient names the user has.
-        - $ref: '#/components/parameters/ProfileIdQuery'
-        - $ref: '#/components/parameters/MaxCost'
-        - $ref: '#/components/parameters/MaxCookTime'
-        - $ref: '#/components/parameters/Dietary'
-        - $ref: '#/components/parameters/Equipment'
+          schema: { type: string }
+          description: Comma-separated ingredient names. When omitted or empty, the account's pantry (requires userId) is used instead.
+        - $ref: '#/components/parameters/UserIdQuery'
+        - name: maxBudget
+          in: query
+          schema: { type: string, enum: ['', '0-5', '5-10', '10+'] }
+        - name: maxCookTime
+          in: query
+          schema: { type: string, enum: ['', '15', '30', '60'] }
+        - name: dietary
+          in: query
+          schema: { type: string }
+          description: Comma-separated tags a recipe must contain (e.g. vegetarian,gluten-free)
+        - name: equipment
+          in: query
+          schema: { type: string }
+          description: Comma-separated appliances, all of which the recipe must use
+        - name: exclude
+          in: query
+          schema: { type: string }
+          description: Comma-separated ingredient names; recipes containing any are dropped
       responses:
         '200':
-          description: Recipes sorted by match percentage
+          description: Matches sorted by percent, closest first
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  results:
-                    type: array
-                    items: { $ref: '#/components/schemas/MatchResult' }
+                type: array
+                items:
+                  type: object
+                  properties:
+                    recipe: { $ref: '#/components/schemas/Recipe' }
+                    matchPercent: { type: integer }
+                    missing: { type: array, items: { type: string } }
               example:
-                results:
-                  - matchPercent: 67
-                    missing: [shredded cheese]
-                    recipe:
-                      recipe_id: b1111111-1111-4111-8111-111111111111
-                      recipe_name: Microwave Scrambled Eggs
+                - recipe: { recipe_id: 'b1111111-1111-4111-8111-111111111111', recipe_name: 'Microwave Scrambled Eggs' }
+                  matchPercent: 67
+                  missing: ['shredded cheese']
 
   /api/recipes/{id}:
     get:
       tags: [recipes]
-      summary: Get one recipe with nutrition and ingredients
+      summary: Get one recipe (with ingredients and nutrition)
       parameters:
-        - $ref: '#/components/parameters/IdParam'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
       responses:
         '200':
           description: The recipe
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  recipe: { $ref: '#/components/schemas/Recipe' }
+              schema: { $ref: '#/components/schemas/Recipe' }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  /api/pantry:
-    get:
-      tags: [pantry]
-      summary: List a profile's pantry ingredients
-      parameters:
-        - $ref: '#/components/parameters/ProfileIdQuery'
-      responses:
-        '200':
-          description: Pantry rows
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  pantry:
-                    type: array
-                    items: { $ref: '#/components/schemas/PantryItem' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/recipes/{id}/cook:
     post:
-      tags: [pantry]
-      summary: Add an ingredient (merges duplicates by name)
-      description: |
-        Implements the "Combining Duplicates" rule: if the name already
-        exists for the profile (case-insensitive), the row is updated
-        and `merged: true` is returned instead of a new row.
+      tags: [recipes]
+      summary: Mark as Cooked - deduct the recipe's non-staple ingredients from the user's pantry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [profileId, ingredientName]
+              required: [userId]
               properties:
-                profileId: { type: string, format: uuid }
-                ingredientName: { type: string, example: milk }
-                quantityStatus: { type: string, nullable: true, example: 'half a carton' }
-            example: { profileId: 'a1111111-1111-4111-8111-111111111111', ingredientName: 'milk', quantityStatus: 'running low' }
-      responses:
-        '201':
-          description: New row created
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PantryItemResponse' }
-        '200':
-          description: Existing row merged/updated
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PantryItemResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-    delete:
-      tags: [pantry]
-      summary: Clear All - delete every pantry row for a profile
-      parameters:
-        - $ref: '#/components/parameters/ProfileIdQuery'
+                userId: { type: string, format: uuid }
+            example: { userId: 'a1111111-1111-4111-8111-111111111111' }
       responses:
         '200':
-          description: Pantry cleared
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MessageResponse' }
-              example: { message: Pantry cleared }
-        '400': { $ref: '#/components/responses/BadRequest' }
-
-  /api/pantry/{id}:
-    delete:
-      tags: [pantry]
-      summary: Remove one pantry ingredient
-      parameters:
-        - $ref: '#/components/parameters/IdParam'
-      responses:
-        '200':
-          description: Ingredient removed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MessageResponse' }
-              example: { message: Ingredient removed }
-
-  /api/grocery-list:
-    get:
-      tags: [grocery-list]
-      summary: List a profile's shopping checklist
-      parameters:
-        - $ref: '#/components/parameters/ProfileIdQuery'
-      responses:
-        '200':
-          description: Checklist rows
+          description: Deduction applied
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  items:
-                    type: array
-                    items: { $ref: '#/components/schemas/GroceryItem' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+                  removed: { type: array, items: { type: string } }
+              example: { removed: ['eggs', 'shredded cheese'] }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/saved-recipes:
+    get:
+      tags: [saved]
+      summary: List a user's saved recipes
+      parameters: [{ $ref: '#/components/parameters/UserIdQuery' }]
+      responses:
+        '200':
+          description: Array of full recipe rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Recipe' }
     post:
-      tags: [grocery-list]
+      tags: [saved]
+      summary: Save (bookmark) a recipe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, recipeId]
+              properties:
+                userId: { type: string, format: uuid }
+                recipeId: { type: string, format: uuid }
+            example: { userId: 'a1111111-1111-4111-8111-111111111111', recipeId: 'b2222222-2222-4222-8222-222222222222' }
+      responses:
+        '201': { description: 'Saved (idempotent - re-saving an existing bookmark is a no-op)' }
+
+  /api/saved-recipes/{recipeId}:
+    delete:
+      tags: [saved]
+      summary: Unsave a recipe
+      parameters:
+        - name: recipeId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/UserIdQuery'
+      responses:
+        '204': { description: Removed }
+
+  /api/pantry:
+    get:
+      tags: [pantry]
+      summary: List a user's pantry ingredients
+      parameters: [{ $ref: '#/components/parameters/UserIdQuery' }]
+      responses:
+        '200':
+          description: Array of pantry rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PantryItem' }
+    post:
+      tags: [pantry]
+      summary: Add an ingredient (merges duplicates by name, case-insensitive)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, ingredientName]
+              properties:
+                userId: { type: string, format: uuid }
+                ingredientName: { type: string }
+                quantityStatus: { type: string, nullable: true, description: free text e.g. 'running low' }
+                foodCategory: { type: string, description: 'free text, e.g. Protein, Carbs, Dairy, Produce, Other' }
+            example: { userId: 'a1111111-1111-4111-8111-111111111111', ingredientName: milk, quantityStatus: 'running low', foodCategory: dairy }
+      responses:
+        '201':
+          description: Created or merged row
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PantryItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    delete:
+      tags: [pantry]
+      summary: Clear All - delete every pantry row for a user
+      parameters: [{ $ref: '#/components/parameters/UserIdQuery' }]
+      responses:
+        '204': { description: Cleared }
+
+  /api/pantry/{id}:
+    delete:
+      tags: [pantry]
+      summary: Remove one pantry item
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/grocery-list:
+    get:
+      tags: [shopping]
+      summary: List a user's shopping checklist
+      parameters: [{ $ref: '#/components/parameters/UserIdQuery' }]
+      responses:
+        '200':
+          description: Array of checklist rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GroceryItem' }
+    post:
+      tags: [shopping]
       summary: Add an item (merges duplicates by name)
       requestBody:
         required: true
@@ -255,263 +347,192 @@ paths:
           application/json:
             schema:
               type: object
-              required: [profileId, itemName]
+              required: [userId, itemName]
               properties:
-                profileId: { type: string, format: uuid }
-                itemName: { type: string, example: rice }
-            example: { profileId: 'a1111111-1111-4111-8111-111111111111', itemName: 'rice' }
+                userId: { type: string, format: uuid }
+                itemName: { type: string }
+                quantity: { type: string, nullable: true }
+            example: { userId: 'a1111111-1111-4111-8111-111111111111', itemName: rice }
       responses:
         '201':
-          description: New row created
+          description: Created or merged row
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GroceryItemResponse' }
-        '200':
-          description: Existing row returned (merged)
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/GroceryItemResponse' }
+              schema: { $ref: '#/components/schemas/GroceryItem' }
         '400': { $ref: '#/components/responses/BadRequest' }
 
   /api/grocery-list/checkout:
     post:
-      tags: [grocery-list]
-      summary: Done Shopping - move checked items into the pantry
-      description: |
-        Implements the "Waiting on Checkout" rule: only checked items
-        are copied to the pantry (skipping names already there), then
-        removed from the grocery list.
+      tags: [shopping]
+      summary: Done Shopping - move checked items to the pantry, then clear the checklist
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [profileId]
+              required: [userId]
               properties:
-                profileId: { type: string, format: uuid }
-            example: { profileId: 'a1111111-1111-4111-8111-111111111111' }
+                userId: { type: string, format: uuid }
+            example: { userId: 'a1111111-1111-4111-8111-111111111111' }
       responses:
         '200':
-          description: Checkout result
+          description: Checkout applied
           content:
             application/json:
-              schema:
-                type: object
-                properties:
-                  moved: { type: integer, example: 2 }
-                  addedToPantry: { type: integer, example: 2 }
-        '400': { $ref: '#/components/responses/BadRequest' }
+              example: { moved: 3 }
 
   /api/grocery-list/{id}:
     patch:
-      tags: [grocery-list]
-      summary: Check or uncheck a grocery item
+      tags: [shopping]
+      summary: Update an item (e.g. toggle is_checked)
       parameters:
-        - $ref: '#/components/parameters/IdParam'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [isChecked]
               properties:
                 isChecked: { type: boolean }
+                itemName: { type: string }
+                quantity: { type: string, nullable: true }
             example: { isChecked: true }
       responses:
         '200':
-          description: Updated item
+          description: Updated row
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GroceryItemResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+              schema: { $ref: '#/components/schemas/GroceryItem' }
+        '404': { $ref: '#/components/responses/NotFound' }
     delete:
-      tags: [grocery-list]
-      summary: Remove a grocery item
+      tags: [shopping]
+      summary: Remove a checklist item
       parameters:
-        - $ref: '#/components/parameters/IdParam'
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
       responses:
-        '200':
-          description: Item removed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/MessageResponse' }
-              example: { message: Item removed from shopping list }
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /api/deals:
     get:
       tags: [deals]
-      summary: List mock store deals (optionally by item name)
-      parameters:
-        - name: itemName
-          in: query
-          schema: { type: string, example: eggs }
-          description: Case-insensitive item name filter.
+      summary: List current mock store deals
       responses:
         '200':
-          description: Deal rows
+          description: Array of deals
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  deals:
-                    type: array
-                    items: { $ref: '#/components/schemas/Deal' }
-              example:
-                deals:
-                  - deal_id: e1111111-1111-4111-8111-111111111111
-                    store_name: WinCo
-                    item_name: eggs
-                    sale_price: 2.49
-                    regular_price: 3.29
-                    expiration_date_string: ends Sunday
+                type: array
+                items: { $ref: '#/components/schemas/Deal' }
+
+  /api/ingredients/suggestions:
+    get:
+      tags: [ingredients]
+      summary: Ingredient names for search autocomplete (pantry ingredients + recipe ingredient names)
+      responses:
+        '200':
+          description: Sorted array of unique names
+          content:
+            application/json:
+              example: [black beans, bread, butter, cheddar cheese]
 
 components:
   parameters:
-    IdParam:
+    UserIdPath:
       name: id
       in: path
       required: true
-      schema: { type: string }
-      description: Row id (UUID).
-    ProfileIdQuery:
-      name: profileId
-      in: query
       schema: { type: string, format: uuid }
-      description: Profile whose rows to operate on.
-    MaxCost:
-      name: maxCost
+    UserIdQuery:
+      name: userId
       in: query
-      schema: { type: number }
-      description: Only recipes with estimated_cost <= this value.
-    MaxCookTime:
-      name: maxCookTime
-      in: query
-      schema: { type: integer }
-      description: Only recipes with cook_time_minutes <= this value.
-    Dietary:
-      name: dietary
-      in: query
-      schema: { type: string, example: 'vegetarian,nut-free' }
-      description: Comma-separated tags; recipe must carry ALL of them.
-    Equipment:
-      name: equipment
-      in: query
-      schema: { type: string, example: 'microwave,stove' }
-      description: Comma-separated appliances the user has; recipe appliances must be a subset.
+      required: true
+      schema: { type: string, format: uuid }
 
   responses:
     BadRequest:
-      description: Invalid input
+      description: Missing/invalid input
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/ErrorResponse' }
-          example: { error: 'profileId is required' }
+          example: { error: 'userId is required' }
     NotFound:
-      description: Resource not found
+      description: Not found
       content:
         application/json:
-          schema: { $ref: '#/components/schemas/ErrorResponse' }
-          example: { error: 'Recipe abc not found' }
+          example: { error: 'recipe not found' }
 
   schemas:
-    ErrorResponse:
+    UserAccount:
       type: object
       properties:
-        error: { type: string }
-    MessageResponse:
-      type: object
-      properties:
-        message: { type: string }
-    Profile:
-      type: object
-      properties:
-        profile_id: { type: string, format: uuid }
-        saved_dietary_restrictions: { type: string, nullable: true }
-        equipment_preferences: { type: string, nullable: true }
+        user_id: { type: string, format: uuid }
+        username: { type: string }
+        email: { type: string, format: email }
+        phone_number: { type: string, nullable: true }
+        saved_dietary_preferences: { type: array, items: { type: string } }
+        equipment_preferences: { type: string }
         created_at: { type: string, format: date-time }
-    ProfileResponse:
-      type: object
-      properties:
-        profile: { $ref: '#/components/schemas/Profile' }
-    Nutrition:
-      type: object
-      properties:
-        nutrition_id: { type: string, format: uuid }
-        recipe_id: { type: string, format: uuid }
-        calories: { type: integer }
-        protein_grams: { type: integer }
-        carbs_grams: { type: integer }
-        fat_grams: { type: integer }
-    RecipeIngredient:
-      type: object
-      properties:
-        recipe_id: { type: string, format: uuid }
-        ingredient_name: { type: string }
-        is_staple: { type: boolean }
+
     Recipe:
       type: object
       properties:
         recipe_id: { type: string, format: uuid }
         recipe_name: { type: string }
+        image_url: { type: string }
         step_instructions: { type: string }
         prep_time_minutes: { type: integer }
         cook_time_minutes: { type: integer }
-        required_appliances: { type: string, description: 'Comma-separated: microwave, air-fryer, stove' }
-        dietary_tags: { type: string, nullable: true }
-        estimated_cost: { type: number, example: 2.5 }
-        nutritional_data:
-          description: 1:1 nutrition row (object, or one-element array)
-          oneOf:
-            - $ref: '#/components/schemas/Nutrition'
-            - type: array
-              items: { $ref: '#/components/schemas/Nutrition' }
-        recipe_ingredient:
+        required_appliances: { type: array, items: { type: string } }
+        dietary_tags: { type: array, items: { type: string } }
+        portion_estimated_cost: { type: number }
+        ingredients:
           type: array
-          items: { $ref: '#/components/schemas/RecipeIngredient' }
-    MatchResult:
-      type: object
-      properties:
-        recipe: { $ref: '#/components/schemas/Recipe' }
-        matchPercent: { type: integer, example: 67 }
-        missing:
-          type: array
-          items: { type: string }
-          description: Non-staple ingredient names the user lacks.
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              isStaple: { type: boolean }
+        nutrition:
+          type: object
+          properties:
+            calories: { type: integer }
+            protein_grams: { type: number }
+            carbs_grams: { type: number }
+            fat_grams: { type: number }
+
     PantryItem:
       type: object
       properties:
         pantry_item_id: { type: string, format: uuid }
-        profile_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
         ingredient_name: { type: string }
         quantity_status: { type: string, nullable: true }
-        created_at: { type: string, format: date-time }
-    PantryItemResponse:
-      type: object
-      properties:
-        item: { $ref: '#/components/schemas/PantryItem' }
-        merged: { type: boolean, description: 'true if an existing row was updated' }
+        food_category: { type: string }
+        updated_at: { type: string, format: date-time }
+
     GroceryItem:
       type: object
       properties:
         list_item_id: { type: string, format: uuid }
-        profile_id: { type: string, format: uuid }
+        user_id: { type: string, format: uuid }
         item_name: { type: string }
+        quantity: { type: string, nullable: true }
         is_checked: { type: boolean }
-        created_at: { type: string, format: date-time }
-    GroceryItemResponse:
-      type: object
-      properties:
-        item: { $ref: '#/components/schemas/GroceryItem' }
-        merged: { type: boolean }
+
     Deal:
       type: object
       properties:
         deal_id: { type: string, format: uuid }
         store_name: { type: string }
         item_name: { type: string }
-        sale_price: { type: number, example: 2.49 }
-        regular_price: { type: number, example: 3.29 }
-        expiration_date_string: { type: string, nullable: true }
+        deal_price: { type: number }
+        valid_until: { type: string, format: date }

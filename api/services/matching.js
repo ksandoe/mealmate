@@ -1,9 +1,13 @@
-// Recipe matching + filtering logic.
+// Recipe matching + filtering logic (Spec 3).
 // Business rules implemented here:
 //  - "Roommate Staple Bypass": rows with is_staple=TRUE are ignored
 //    when computing matches and never reported as missing.
-//  - Filters: budget tier, cook time, dietary tags (recipe must carry
-//    ALL requested tags), equipment (recipe appliances must be a
+//  - Portion-Based Cost: budget filter compares the recipe's
+//    portion_estimated_cost (pro-rated portion price).
+//  - Exclude Ingredients: recipes containing any excluded name
+//    (staple or not) are filtered out entirely.
+//  - Filters: cook time, dietary tags (recipe must carry ALL
+//    requested tags), equipment (recipe appliances must be a
 //    subset of the user's equipment).
 
 const normalizeName = (name) => String(name).trim().toLowerCase();
@@ -23,8 +27,8 @@ const matchRecipe = (recipe, availableNames) => {
 };
 
 const passesFilters = (recipe, filters) => {
-  const { maxCost, maxCookTime, dietary, equipment } = filters;
-  if (maxCost != null && recipe.estimated_cost > maxCost) return false;
+  const { maxCost, maxCookTime, dietary, equipment, exclude } = filters;
+  if (maxCost != null && recipe.portion_estimated_cost > maxCost) return false;
   if (maxCookTime != null && recipe.cook_time_minutes > maxCookTime) return false;
 
   const recipeTags = splitCsv(recipe.dietary_tags);
@@ -37,6 +41,13 @@ const passesFilters = (recipe, filters) => {
       !recipeAppliances.every(app => equipment.includes(app))) {
     return false;
   }
+
+  if (exclude.length > 0) {
+    const excluded = new Set(exclude.map(normalizeName));
+    const blocked = (recipe.recipe_ingredient || [])
+      .some(ing => excluded.has(normalizeName(ing.ingredient_name)));
+    if (blocked) return false;
+  }
   return true;
 };
 
@@ -45,7 +56,8 @@ const parseFilters = (query) => ({
   maxCost: query.maxCost ? Number(query.maxCost) : null,
   maxCookTime: query.maxCookTime ? Number(query.maxCookTime) : null,
   dietary: splitCsv(query.dietary),
-  equipment: splitCsv(query.equipment)
+  equipment: splitCsv(query.equipment),
+  exclude: splitCsv(query.exclude)
 });
 
 module.exports = { matchRecipe, passesFilters, parseFilters, normalizeName };

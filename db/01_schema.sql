@@ -1,6 +1,12 @@
 -- =============================================================
--- MealMate Prototype 2 - Database Schema
--- Implements the Analyst's domain model from Specification 2.
+-- MealMate Prototype 3 - Database Schema
+-- Implements the Analyst's FINAL domain model (Specification 3):
+--   Local_Profile -> User_Account (auth credentials)
+--   Pantry_Ingredient gains food_category, FK renamed to user_id
+--   Preset_Recipe gains image_url; estimated_cost renamed to
+--     portion_estimated_cost (pro-rated portion pricing)
+--   saved_recipe added for the "Saved Recipes" nav tab (not in the
+--     Analyst's entity list - required by the Skeleton's bottom nav)
 -- Safe to re-run: drops and recreates all tables.
 --
 -- Run order: 01_schema.sql -> 02_seed.sql -> (optional) 03_policies.sql
@@ -9,49 +15,54 @@
 BEGIN;
 
 -- Drop in reverse dependency order so re-runs are clean.
+DROP TABLE IF EXISTS saved_recipe CASCADE;
 DROP TABLE IF EXISTS recipe_ingredient CASCADE;
 DROP TABLE IF EXISTS nutritional_data CASCADE;
 DROP TABLE IF EXISTS grocery_list_item CASCADE;
 DROP TABLE IF EXISTS pantry_ingredient CASCADE;
 DROP TABLE IF EXISTS mock_deal CASCADE;
 DROP TABLE IF EXISTS preset_recipe CASCADE;
-DROP TABLE IF EXISTS local_profile CASCADE;
+DROP TABLE IF EXISTS user_account CASCADE;
+DROP TABLE IF EXISTS local_profile CASCADE;   -- Spec-2 table, dropped on upgrade
 
 -- -------------------------------------------------------------
--- Local_Profile: per-session app settings (allergy filters,
--- equipment choices). No auth in Prototype 2; a profile row is
--- created client-side and referenced by pantry/grocery rows.
+-- User_Account: authenticated student profile (replaces
+-- Spec-2's Local_Profile). saved_dietary_preferences is a string
+-- array and may include custom user-added tags.
 -- -------------------------------------------------------------
-CREATE TABLE local_profile (
-  profile_id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  saved_dietary_restrictions TEXT,          -- comma-separated, e.g. 'vegetarian,gluten-free'
-  equipment_preferences      TEXT,          -- comma-separated, e.g. 'microwave,stove'
+CREATE TABLE user_account (
+  user_id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  username                   TEXT NOT NULL UNIQUE,
+  email                      TEXT NOT NULL UNIQUE,
+  password_hash              TEXT NOT NULL,
+  phone_number               TEXT,                       -- optional
+  saved_dietary_preferences  TEXT[] NOT NULL DEFAULT '{}',
+  equipment_preferences      TEXT,                       -- comma-separated: 'microwave,stove'
   created_at                 TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- -------------------------------------------------------------
 -- Preset_Recipe: master list of pre-loaded recipes.
--- required_appliances and dietary_tags are comma-separated text
--- to match the Analyst's "string" field types.
---
--- NOTE: estimated_cost and dietary_tags are additions to the
--- Analyst's schema needed by the budget-tier and dietary-filter
--- user stories (spec has no other field to support them).
+-- image_url renders the dish photo on recipe cards.
+-- portion_estimated_cost = pro-rated cost of the exact ingredient
+-- amounts the recipe needs (e.g. 2 eggs, not a dozen) - replaces
+-- Spec-2's estimated_cost per the Portion-Based Cost rule.
 -- -------------------------------------------------------------
 CREATE TABLE preset_recipe (
-  recipe_id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  recipe_name         TEXT NOT NULL,
-  step_instructions   TEXT NOT NULL,
-  prep_time_minutes   INTEGER NOT NULL CHECK (prep_time_minutes >= 0),
-  cook_time_minutes   INTEGER NOT NULL CHECK (cook_time_minutes >= 0),
-  required_appliances TEXT NOT NULL,        -- comma-separated: 'microwave', 'air-fryer', 'stove'
-  dietary_tags        TEXT,                 -- comma-separated: 'vegetarian', 'gluten-free', 'nut-free'
-  estimated_cost      DECIMAL(6,2) CHECK (estimated_cost >= 0)
+  recipe_id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  recipe_name            TEXT NOT NULL,
+  image_url              TEXT,                -- e.g. /images/recipes/scrambled-eggs.svg
+  step_instructions      TEXT NOT NULL,
+  prep_time_minutes      INTEGER NOT NULL CHECK (prep_time_minutes >= 0),
+  cook_time_minutes      INTEGER NOT NULL CHECK (cook_time_minutes >= 0),
+  required_appliances    TEXT NOT NULL,       -- comma-separated
+  dietary_tags           TEXT,                -- comma-separated
+  portion_estimated_cost DECIMAL(6,2) CHECK (portion_estimated_cost >= 0)
 );
 
 -- -------------------------------------------------------------
 -- Nutritional_Data: exactly one macro/calorie block per recipe
--- (1:1 enforced by UNIQUE on recipe_id).
+-- (1:1 enforced by UNIQUE on recipe_id). Unchanged from Spec 2.
 -- -------------------------------------------------------------
 CREATE TABLE nutritional_data (
   nutrition_id  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -63,57 +74,52 @@ CREATE TABLE nutritional_data (
 );
 
 -- -------------------------------------------------------------
--- Pantry_Ingredient: plain-text ingredient names in a profile's
--- virtual fridge. quantity_status is free text (spec: no strict
--- numbers/units required).
+-- Pantry_Ingredient: plain-text ingredient names in a user's
+-- virtual fridge. food_category supports the category sort on
+-- the Manage Food screen (Protein, Carbs, Dairy, Produce, Other).
 --
--- Business rule "Combining Duplicates": enforced by a unique
--- index on (profile_id, lower(ingredient_name)) so 'Milk' and
--- 'milk' merge into one row. API should INSERT ... ON CONFLICT.
+-- Business rule "Combining Duplicates": unique index on
+-- (user_id, lower(ingredient_name)); API INSERTs ON CONFLICT-style.
 -- -------------------------------------------------------------
 CREATE TABLE pantry_ingredient (
   pantry_item_id  UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  profile_id      UUID NOT NULL REFERENCES local_profile(profile_id) ON DELETE CASCADE,
+  user_id         UUID NOT NULL REFERENCES user_account(user_id) ON DELETE CASCADE,
   ingredient_name TEXT NOT NULL,
-  quantity_status TEXT,                     -- free text, e.g. 'plenty', 'low', 'half a carton'
+  quantity_status TEXT,                     -- numeric count or 'unspecified' free text
+  food_category   TEXT NOT NULL DEFAULT 'Other',
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX pantry_ingredient_unique_name_per_profile
-  ON pantry_ingredient (profile_id, lower(ingredient_name));
+CREATE UNIQUE INDEX pantry_ingredient_unique_name_per_user
+  ON pantry_ingredient (user_id, lower(ingredient_name));
 
-CREATE INDEX pantry_ingredient_profile_idx
-  ON pantry_ingredient (profile_id);
+CREATE INDEX pantry_ingredient_user_idx
+  ON pantry_ingredient (user_id);
 
 -- -------------------------------------------------------------
--- Grocery_List_Item: shopping checklist rows owned by a profile.
--- Business rule "Waiting on Checkout": is_checked only marks the
--- item; the API copies checked rows into pantry_ingredient when
--- the user hits Checkout/Done Shopping.
+-- Grocery_List_Item: shopping checklist rows owned by a user.
+-- "Waiting on Checkout": is_checked only marks the item; the API
+-- copies checked rows into pantry_ingredient on Done Shopping.
 -- -------------------------------------------------------------
 CREATE TABLE grocery_list_item (
   list_item_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  profile_id   UUID NOT NULL REFERENCES local_profile(profile_id) ON DELETE CASCADE,
+  user_id      UUID NOT NULL REFERENCES user_account(user_id) ON DELETE CASCADE,
   item_name    TEXT NOT NULL,
   is_checked   BOOLEAN NOT NULL DEFAULT FALSE,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE UNIQUE INDEX grocery_list_item_unique_name_per_profile
-  ON grocery_list_item (profile_id, lower(item_name));
+CREATE UNIQUE INDEX grocery_list_item_unique_name_per_user
+  ON grocery_list_item (user_id, lower(item_name));
 
-CREATE INDEX grocery_list_item_profile_idx
-  ON grocery_list_item (profile_id);
+CREATE INDEX grocery_list_item_user_idx
+  ON grocery_list_item (user_id);
 
 -- -------------------------------------------------------------
 -- recipe_ingredient: physical join for the Preset_Recipe <->
--- Pantry_Ingredient M:N relationship. The Analyst's ERD links
--- the entities by ingredient name, so matching compares
--- lower(ingredient_name) against pantry rows.
---
--- is_staple implements the "Roommate Staple Bypass": staples
--- (salt, pepper, oil, butter, water, spices) are ignored by
--- recipe matching and never reported as missing.
+-- Pantry_Ingredient M:N (matched by lower() name).
+-- is_staple implements the "Roommate Staple Bypass".
+-- Unchanged from Spec 2.
 -- -------------------------------------------------------------
 CREATE TABLE recipe_ingredient (
   recipe_id       UUID NOT NULL REFERENCES preset_recipe(recipe_id) ON DELETE CASCADE,
@@ -126,11 +132,20 @@ CREATE INDEX recipe_ingredient_name_idx
   ON recipe_ingredient (lower(ingredient_name));
 
 -- -------------------------------------------------------------
--- Mock_Deal: static campus-store deals. The Pantry_Ingredient <->
--- Mock_Deal M:N is resolved at query time by name matching
--- (lower(item_name) = lower(ingredient_name)); no join table is
--- needed since deals reference ingredients by name, not by id.
--- expiration_date_string stays TEXT per the Analyst's schema.
+-- saved_recipe: bookmarked recipes per user, backing the
+-- "Saved Recipes" bottom-nav tab.
+-- -------------------------------------------------------------
+CREATE TABLE saved_recipe (
+  user_id    UUID NOT NULL REFERENCES user_account(user_id) ON DELETE CASCADE,
+  recipe_id  UUID NOT NULL REFERENCES preset_recipe(recipe_id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, recipe_id)
+);
+
+-- -------------------------------------------------------------
+-- Mock_Deal: static campus-store deals (unchanged from Spec 2).
+-- The Pantry_Ingredient <-> Mock_Deal M:N is resolved at query
+-- time by name matching (lower(item_name) = lower(ingredient_name)).
 -- -------------------------------------------------------------
 CREATE TABLE mock_deal (
   deal_id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),

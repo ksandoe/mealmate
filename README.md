@@ -1,142 +1,179 @@
-# MealMate
+# MealMate — Prototype 3
 
-A mobile-first web application designed to help budget-conscious college students manage their meals using ingredients they already have, reduce food waste, and minimize reliance on expensive takeout and food delivery.
+A mobile-first web app that helps budget-conscious college students find
+meals they can cook with what they already have, manage a pantry, and
+build a shopping list. Prototype 3 adds user accounts, a DoorDash-style
+layout (persistent top header + bottom nav), saved recipes, pantry
+deduction on "Mark as Cooked," and deployment to AWS.
 
-## Purpose
+## Live URL
 
-MealMate helps students:
-- Find recipes based on ingredients they already have
-- Reduce food waste by using available ingredients
-- Cook with limited kitchen equipment (microwave, air fryer, stove)
-- Manage a digital pantry/inventory
-- Create grocery shopping lists from missing recipe ingredients
-- Make budget-conscious meal decisions
+**Frontend (AWS Amplify):** _<deployed Amplify URL goes here>_
+e.g. `https://main.xxxx.amplifyapp.com`
 
-## Initial Feature Scope (Prototype 1)
+**API (AWS Lambda via Serverless Framework):**
+_<deployed HTTP API base URL goes here>_
+e.g. `https://xxxx.execute-api.us-east-1.amazonaws.com`
 
-### Find Meals
-- Manually enter available ingredients
-- Search preset recipes based on available ingredients
-- Show close recipe matches when not every ingredient is available
-- Choose and view meal details
+## Demo credentials
 
-### Filters
-- Budget-related filtering (e.g., under $5, under $10)
-- Cooking-time filtering (e.g., under 15 minutes, under 30 minutes)
-- Dietary/allergy filtering (e.g., vegetarian, gluten-free, nut-free)
-- Cooking-equipment compatibility (microwave, air fryer, stove)
+Seeded accounts (from `db/02_seed.sql`):
 
-### Manage Food
-- Manually add ingredients to inventory
-- Maintain a basic digital pantry/inventory system
-- Track ingredient quantities
+| Username | Email                     | Password      |
+|----------|---------------------------|---------------|
+| `alex`   | alex@student.csuchico.edu | `password123` |
+| `jordan` | jordan@student.csuchico.edu | `wildcat2026` |
+| `sam`    | sam@student.csuchico.edu  | `student1`    |
 
-### Shopping
-- Create a grocery checklist from missing recipe ingredients
-- Allow users to accept missing ingredients before adding to shopping list
-- Support basic grocery spending/deal information using mocked or static data
+You can also create a new account on the login screen.
 
-## Project Directory Structure
+## Functionality
+
+- **Login / Create Account** — real bcrypt-hashed auth against the
+  `user_account` table; session persists via sessionStorage.
+- **Find Meals (home)** — global search bar with quick-tap ingredient
+  chips and autocomplete; recipe results show photos, portion-accurate
+  cost, cook time, match %, and missing items, sorted closest-first.
+- **Recipe Details** — photo, ingredients with pantry/missing/staple
+  tags, instructions, nutrition macros, save-to-favorites heart, and
+  **Mark as Cooked**, which deducts used ingredients from the pantry
+  (all-red confirmation modal when quantities are unspecified).
+- **Filters** — budget, cook time, dietary/allergy, equipment, plus an
+  **Exclude Ingredients** list and Back button; dietary + equipment
+  choices persist on the account.
+- **Manage Food** — add ingredients (free-text quantity + food category),
+  alphabetical inventory with category filter, red-confirmation
+  Clear All, duplicate-merge by name.
+- **Shopping** — checklist with deal prices; "Done Shopping" moves
+  checked items into the pantry (deferred checkout).
+- **Saved Recipes** — bottom-nav tab listing bookmarked recipes.
+- **Profile** (top-right) — view/edit username, email, password, phone;
+  dietary preferences incl. custom tags; equipment checkboxes; log out.
+- **Help** (top-right) — in-app guide.
+
+## Tech stack
+
+- **Client:** vanilla JS + Vite (`client/`), served on Amplify
+- **API:** Node/Express (`api/`), deployable to Lambda via Serverless
+  Framework (`serverless-http`)
+- **DB:** Supabase (Postgres); migrations in `db/`
+
+## Setup (local)
+
+### 0. Database
+
+In a Supabase project SQL editor, run in order:
 
 ```
-Prototype-1/
-├── client/              # Front-end application
-│   ├── src/
-│   │   ├── components/  # UI components
-│   │   ├── services/    # API service calls
-│   │   ├── styles/      # CSS styles
-│   │   └── index.js     # Entry point
-│   └── index.html       # Main HTML file
-├── api/                 # Backend/API structure
-│   ├── routes/          # API route definitions
-│   ├── services/        # Business logic
-│   └── models/          # Data models
-├── docs/                # Project documentation
-│   ├── PRD.md           # Product Requirements Document
-│   ├── TASKS.md         # Development task list
-│   └── WORKSPACE_RULES.md # Coding conventions and guidelines
-├── .gitignore           # Git ignore rules
-└── README.md            # This file
+db/01_schema.sql   →  db/02_seed.sql   →  db/03_policies.sql (optional)
 ```
 
-## Local Development Setup
+### 1. API
 
-### Prerequisites
-- Node.js (v16 or higher)
-- npm or yarn package manager
-
-### Installation
-
-1. Install client dependencies:
 ```bash
-cd client
+cd api
 npm install
 ```
 
-2. Install API dependencies:
+Create `api/.env`:
+
+```
+SUPABASE_SECRET_KEY=<service role key>
+SUPABASE_URL=<https://xyz.supabase.co>   # or rely on root VITE_SUPABASE_URL
+```
+
 ```bash
-cd ../api
+npm run dev     # http://localhost:3001 (node --watch)
+```
+
+### 2. Client
+
+```bash
+cd client
 npm install
+npm run dev     # http://localhost:3000, proxies /api → :3001
 ```
 
-### Running the Application
+Root `.env` (used for the API fallback and — in production — the API URL):
 
-1. Start the API server:
+```
+VITE_SUPABASE_URL=https://xyz.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=<anon key>
+VITE_API_URL=          # leave empty locally; set to the Lambda URL in prod
+```
+
+## Deployment
+
+### Frontend → AWS Amplify
+
+1. Push this repo to GitHub and connect it in the Amplify console.
+2. Amplify picks up `amplify.yml` automatically (app root `client/`).
+3. In **Environment variables**, set `VITE_API_URL` to the deployed API
+   URL (below), then redeploy.
+
+### API → AWS Lambda (Serverless Framework)
+
 ```bash
 cd api
-npm run dev
-```
-The API server will run on `http://localhost:3001` (or configured port)
-
-2. Start the client development server:
-```bash
-cd client
-npm run dev
-```
-The client will run on `http://localhost:3000` (or configured port)
-
-3. Open your browser and navigate to the client URL
-
-### Building for Production
-
-1. Build the client:
-```bash
-cd client
-npm run build
+export SUPABASE_URL=https://xyz.supabase.co
+export SUPABASE_SECRET_KEY=<service role key>
+npx serverless deploy
 ```
 
-2. Build the API (if applicable):
-```bash
-cd api
-npm run build
+The printed endpoint is your API base URL — all routes live under
+`/api/*` (e.g. `https://xxxx.execute-api.us-east-1.amazonaws.com/api/recipes`).
+
+## Testing
+
+```bat
+set BASE_URL=http://localhost:3001
+tests\smoke.bat
 ```
 
-## Technical Approach
+Exercises auth (login → user_id), 5 GETs, pantry write + saved-recipe
+write, and cleanup; exits non-zero on failure. API contract is in
+`api/openapi.yaml` (OpenAPI 3.0).
 
-- **Frontend**: Mobile-first responsive design using HTML5, CSS3, and JavaScript (ES6+)
-- **Backend**: Simple REST API with JSON-based data storage
-- **Data**: Preset/local recipe data and mocked grocery information (no live APIs in Prototype 1)
-- **Architecture**: Single-page application with RESTful API communication
+## Project structure
+
+```
+├── amplify.yml          # Amplify build spec (client app root)
+├── client/              # Vite + vanilla JS frontend
+│   ├── public/images/   # local SVG recipe photos
+│   └── src/
+│       ├── views/       # auth, find-meals, recipe-details, filters,
+│       │                # manage-food, shopping, saved-recipes, profile
+│       ├── services/api.js
+│       └── state.js     # session + shared state + red-modal helper
+├── api/
+│   ├── routes/          # auth, account, recipes, saved-recipes,
+│   │                    # pantry, grocery-list, deals, ingredients
+│   ├── services/matching.js
+│   ├── handler.js       # Lambda entry (serverless-http)
+│   ├── serverless.yml
+│   └── openapi.yaml
+├── db/                  # 01_schema, 02_seed, 03_policies
+├── tests/smoke.bat
+└── docs/
+```
+
+## Known issues / limitations
+
+- **Demo-grade auth:** login returns the account row and the client
+  stores it in sessionStorage — there is no signed session token or
+  server-side session. A determined user could call data routes with
+  another `user_id`. Acceptable for a class prototype; would need real
+  sessions/JWT (or Supabase Auth) for production.
+- **No RLS on the API path:** the API uses the service-role key and
+  enforces ownership only by `user_id` parameters.
+- Recipe photos are local SVG placeholders (`image_url` in the DB points
+  at `client/public/images/`); swap in real photos later.
+- Ingredient quantities are free-text status, not numbers, so
+  deduction-on-cook removes whole rows rather than decrementing amounts.
 
 ## Documentation
 
-- [Product Requirements Document](docs/PRD.md) - Detailed project specifications
-- [Development Task List](docs/TASKS.md) - Planned development tasks
-- [Workspace Rules](docs/WORKSPACE_RULES.md) - Coding conventions and guidelines
-
-## Features Excluded from Prototype 1
-
-- Live recipe APIs (e.g., Spoonacular, Edamam)
-- Live grocery-store APIs (e.g., Instacart, local store APIs)
-- Web scraping for recipe or grocery data
-- Advanced meal scheduling or calendar integration
-- Macro/calorie tracking
-- Expiration-date tracking
-- Push notifications
-- User authentication and accounts
-- Cloud synchronization
-- Social features
-
-## License
-
-[To be determined]
+- [Product Requirements Document](docs/PRD.md)
+- [Development Task List](docs/TASKS.md)
+- [Workspace Rules](docs/WORKSPACE_RULES.md)
+- [API contract](api/openapi.yaml)

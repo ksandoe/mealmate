@@ -9,165 +9,298 @@
 </head>
 <body>
   <div id="app">
-    <header>
-      <h1>MealMate</h1>
-      <nav>
-        <button data-view="find-meals">Find Meals</button>
-        <button data-view="filters">Filters</button>
-        <button data-view="manage-food">Manage Food</button>
-        <button data-view="shopping">Shopping</button>
-        <button data-view="about-help">About/Help</button>
-      </nav>
-    </header>
-
     <div id="app-error" class="app-error" role="alert" hidden></div>
 
-    <main>
-      <!-- Find Meals: Enter Ingredients -> Search Recipes -> Recipe Results -->
-      <section id="find-meals" class="view active">
-        <h2>Find Meals</h2>
-        <form id="ingredient-form" novalidate>
-          <div class="form-row">
-            <input type="text" id="ingredient-name" placeholder="Enter ingredient"
-                   autocomplete="off" maxlength="60">
-            <button type="submit" id="add-ingredient">Add</button>
-          </div>
-          <p class="field-error" id="ingredient-error" hidden></p>
+    <!-- ==================== AUTH ==================== -->
+    <section id="login" class="view active">
+      <div class="auth-card">
+        <h1 class="auth-brand">MealMate</h1>
+        <h2>Login</h2>
+        <form id="login-form" novalidate>
+          <label for="login-identifier">Username or Email</label>
+          <input type="text" id="login-identifier" autocomplete="username" required>
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" autocomplete="current-password" required>
+          <p class="field-error" id="login-error" hidden></p>
+          <button type="submit" class="btn-primary btn-block">Log In</button>
         </form>
-        <div id="ingredient-list"></div>
-        <button id="search-recipes" class="btn-primary">Search Recipes</button>
-        <p class="view-hint" id="search-hint">Leave blank to browse all recipes matching your filters.</p>
-        <div id="recipe-results"></div>
-      </section>
+        <p class="auth-switch">New to MealMate?
+          <button id="go-create-account" class="link-btn">Create Account</button>
+        </p>
+        <p class="view-hint">Demo login: alex / password123</p>
+      </div>
+    </section>
 
-      <!-- Recipe Details: includes Macro/Calorie Tracker -->
-      <section id="recipe-details" class="view">
-        <h2>Recipe Details</h2>
-        <button id="back-to-results" class="btn-secondary">&larr; Back to Results</button>
-        <article id="recipe-detail-content"></article>
-      </section>
-
-      <!-- Filters: Budget, Cooking Time, Dietary/Allergy, Cooking Equipment -->
-      <section id="filters" class="view">
-        <h2>Filters</h2>
-        <form id="filters-form" novalidate>
-          <fieldset class="filter-group">
-            <legend>Budget</legend>
-            <select id="budget-filter">
-              <option value="">Any</option>
-              <option value="5">Under $5</option>
-              <option value="10">Under $10</option>
-              <option value="15">Under $15</option>
-            </select>
-          </fieldset>
-          <fieldset class="filter-group">
-            <legend>Cooking Time</legend>
-            <select id="time-filter">
-              <option value="">Any</option>
-              <option value="15">Under 15 min</option>
-              <option value="30">Under 30 min</option>
-              <option value="60">Under 60 min</option>
-            </select>
-          </fieldset>
-          <fieldset class="filter-group">
-            <legend>Dietary / Allergy</legend>
-            <label class="checkbox-label">
-              <input type="checkbox" name="dietary" value="vegetarian"> Vegetarian
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" name="dietary" value="gluten-free"> Gluten-Free
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" name="dietary" value="nut-free"> Nut-Free
-            </label>
-          </fieldset>
-          <fieldset class="filter-group">
-            <legend>Cooking Equipment</legend>
-            <label class="checkbox-label">
-              <input type="checkbox" name="equipment" value="microwave" checked> Microwave
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" name="equipment" value="air-fryer" checked> Air Fryer
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" name="equipment" value="stove" checked> Stove
-            </label>
-          </fieldset>
-          <button type="submit" class="btn-primary">Apply Filters</button>
-          <p class="view-hint" id="filters-saved" hidden>Filters saved to your profile.</p>
+    <section id="create-account" class="view">
+      <div class="auth-card">
+        <h1 class="auth-brand">MealMate</h1>
+        <h2>Create Account</h2>
+        <form id="register-form" novalidate>
+          <label for="reg-username">Username</label>
+          <input type="text" id="reg-username" autocomplete="username" maxlength="30" required>
+          <label for="reg-email">Email</label>
+          <input type="email" id="reg-email" autocomplete="email" required>
+          <label for="reg-password">Password</label>
+          <input type="password" id="reg-password" autocomplete="new-password" required>
+          <label for="reg-phone">Phone Number <span class="optional">(optional)</span></label>
+          <input type="tel" id="reg-phone" autocomplete="tel" maxlength="20">
+          <p class="field-error" id="register-error" hidden></p>
+          <button type="submit" class="btn-primary btn-block">Create Account</button>
         </form>
-      </section>
+        <p class="auth-switch">Already have an account?
+          <button id="go-login" class="link-btn">Log In</button>
+        </p>
+      </div>
+    </section>
 
-      <!-- Manage Food: Add Ingredient -> Food Inventory -->
-      <section id="manage-food" class="view">
-        <h2>Manage Food</h2>
-        <form id="pantry-form" novalidate>
-          <div class="form-row">
-            <input type="text" id="pantry-ingredient-name" placeholder="Ingredient name"
-                   autocomplete="off" maxlength="60">
-            <input type="text" id="pantry-ingredient-quantity"
-                   placeholder="Quantity (optional, e.g. &quot;half a carton&quot;)"
-                   autocomplete="off" maxlength="60">
-          </div>
-          <p class="field-error" id="pantry-error" hidden></p>
-          <button type="submit" id="add-to-pantry">Add Ingredient</button>
-        </form>
-        <h3>Food Inventory</h3>
-        <div id="pantry-list"></div>
-        <div class="button-row">
-          <button id="mark-cooked" class="btn-secondary">Mark as Cooked</button>
-          <button id="clear-pantry" class="btn-danger">Clear All</button>
+    <!-- ==================== APP SHELL ==================== -->
+    <div id="app-shell" hidden>
+
+      <!-- Persistent top header: brand + global search + Profile/Help -->
+      <header class="top-header">
+        <h1 class="brand">MealMate</h1>
+        <div class="global-search">
+          <input type="text" id="global-search" placeholder="Search ingredients..."
+                 autocomplete="off" aria-label="Search ingredients">
+          <div id="autocomplete-list" class="autocomplete-list" hidden></div>
+          <div id="quick-taps" class="quick-taps"></div>
         </div>
-      </section>
+        <div class="header-icons">
+          <button class="header-icon-btn" data-view="about-help" aria-label="Help" title="Help">&#10067;</button>
+          <button class="header-icon-btn" data-view="profile" aria-label="Profile" title="Profile">&#128100;</button>
+        </div>
+      </header>
 
-      <!-- Shopping: Shopping List -> Store/Deals -->
-      <section id="shopping" class="view">
-        <h2>Shopping List</h2>
-        <form id="shopping-form" novalidate>
-          <div class="form-row">
-            <input type="text" id="shopping-item-name" placeholder="Add item"
-                   autocomplete="off" maxlength="60">
-            <button type="submit" id="add-shopping-item">Add</button>
+      <main>
+        <!-- Find Meals (home): quick-tap + autocomplete live in the header -->
+        <section id="find-meals" class="view">
+          <h2>Find Meals</h2>
+          <p class="view-hint">Tap ingredient chips or search above to add what you have.</p>
+          <div id="ingredient-list"></div>
+          <button id="search-recipes" class="btn-primary">Search Recipes</button>
+          <div id="recipe-results"></div>
+        </section>
+
+        <!-- Recipe Details: photo, macros, Mark as Cooked -->
+        <section id="recipe-details" class="view">
+          <h2>Recipe Details</h2>
+          <button id="back-to-results" class="btn-secondary">&larr; Back to Results</button>
+          <article id="recipe-detail-content"></article>
+        </section>
+
+        <!-- Filters: budget, time, dietary, equipment + Exclude Ingredients + Back -->
+        <section id="filters" class="view">
+          <h2>Filters</h2>
+          <button id="filters-back" class="btn-secondary">&larr; Back to Home</button>
+          <form id="filters-form" novalidate>
+            <fieldset class="filter-group">
+              <legend>Budget (per portion)</legend>
+              <select id="budget-filter">
+                <option value="">Any</option>
+                <option value="2">Under $2</option>
+                <option value="3">Under $3</option>
+                <option value="5">Under $5</option>
+              </select>
+            </fieldset>
+            <fieldset class="filter-group">
+              <legend>Cooking Time</legend>
+              <select id="time-filter">
+                <option value="">Any</option>
+                <option value="15">Under 15 min</option>
+                <option value="30">Under 30 min</option>
+                <option value="60">Under 60 min</option>
+              </select>
+            </fieldset>
+            <fieldset class="filter-group">
+              <legend>Dietary / Allergy</legend>
+              <label class="checkbox-label">
+                <input type="checkbox" name="dietary" value="vegetarian"> Vegetarian
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" name="dietary" value="gluten-free"> Gluten-Free
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" name="dietary" value="nut-free"> Nut-Free
+              </label>
+            </fieldset>
+            <fieldset class="filter-group">
+              <legend>Cooking Equipment</legend>
+              <label class="checkbox-label">
+                <input type="checkbox" name="equipment" value="microwave" checked> Microwave
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" name="equipment" value="air-fryer" checked> Air Fryer
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" name="equipment" value="stove" checked> Stove
+              </label>
+            </fieldset>
+            <fieldset class="filter-group">
+              <legend>Exclude Ingredients</legend>
+              <div class="form-row">
+                <input type="text" id="exclude-ingredient" placeholder="e.g. mushrooms"
+                       autocomplete="off" maxlength="60">
+                <button type="button" id="add-exclusion" class="btn-secondary">Exclude</button>
+              </div>
+              <div id="exclusion-list"></div>
+            </fieldset>
+            <button type="submit" class="btn-primary">Apply Filters</button>
+            <p class="view-hint" id="filters-saved" hidden>Filters saved to your profile.</p>
+          </form>
+        </section>
+
+        <!-- Manage Food: alphabetical + category sort; Clear All -> red modal -->
+        <section id="manage-food" class="view">
+          <h2>Manage Food</h2>
+          <form id="pantry-form" novalidate>
+            <div class="form-row">
+              <input type="text" id="pantry-ingredient-name" placeholder="Ingredient name"
+                     autocomplete="off" maxlength="60">
+              <input type="text" id="pantry-ingredient-quantity"
+                     placeholder="Quantity (optional)" autocomplete="off" maxlength="60">
+              <select id="pantry-ingredient-category" aria-label="Food category">
+                <option value="Other">Category: Other</option>
+                <option value="Protein">Protein</option>
+                <option value="Carbs">Carbs</option>
+                <option value="Dairy">Dairy</option>
+                <option value="Produce">Produce</option>
+              </select>
+            </div>
+            <p class="field-error" id="pantry-error" hidden></p>
+            <button type="submit" id="add-to-pantry">Add Ingredient</button>
+          </form>
+          <div class="pantry-toolbar">
+            <h3>Food Inventory</h3>
+            <select id="pantry-category-filter" aria-label="Filter by category">
+              <option value="">All categories</option>
+              <option value="Protein">Protein</option>
+              <option value="Carbs">Carbs</option>
+              <option value="Dairy">Dairy</option>
+              <option value="Produce">Produce</option>
+              <option value="Other">Other</option>
+            </select>
           </div>
-          <p class="field-error" id="shopping-error" hidden></p>
-        </form>
-        <div id="shopping-list"></div>
-        <button id="done-shopping" class="btn-primary">Done Shopping</button>
-        <h3>Store Deals</h3>
-        <div id="deals-list"></div>
-      </section>
+          <div id="pantry-list"></div>
+          <button id="clear-pantry" class="btn-danger">Clear All</button>
+        </section>
 
-      <!-- About/Help Page -->
-      <section id="about-help" class="view">
-        <h2>About / Help</h2>
-        <article class="help-content">
-          <h3>What is MealMate?</h3>
-          <p>MealMate helps college students cook cheap meals with the ingredients
-          they already have, cut down on takeout, and stop wasting food.</p>
-          <h3>How to use it</h3>
-          <ol>
-            <li><strong>Manage Food</strong> &mdash; type in what&rsquo;s in your
-              fridge or pantry.</li>
-            <li><strong>Filters</strong> &mdash; set your budget, available
-              equipment, and any allergies.</li>
-            <li><strong>Find Meals</strong> &mdash; enter what you have, search,
-              and pick a recipe. Close matches show what you&rsquo;re missing.</li>
-            <li><strong>Recipe Details</strong> &mdash; steps, appliances, and
-              calories/macros per serving.</li>
-            <li><strong>Shopping</strong> &mdash; missing ingredients become a
-              checklist with local store deals. Check items off, then hit
-              <em>Done Shopping</em> to move them into your pantry.</li>
-          </ol>
-          <h3>Tips</h3>
-          <ul>
-            <li>Staples like salt, pepper, oil, and butter are ignored when
-              matching &mdash; we assume your roommates have them.</li>
-            <li>Quantities are optional plain text &mdash; &ldquo;half a
-              carton&rdquo; works fine.</li>
-          </ul>
-        </article>
-      </section>
-    </main>
+        <!-- Shopping -->
+        <section id="shopping" class="view">
+          <h2>Shopping List</h2>
+          <form id="shopping-form" novalidate>
+            <div class="form-row">
+              <input type="text" id="shopping-item-name" placeholder="Add item"
+                     autocomplete="off" maxlength="60">
+              <button type="submit" id="add-shopping-item">Add</button>
+            </div>
+            <p class="field-error" id="shopping-error" hidden></p>
+          </form>
+          <div id="shopping-list"></div>
+          <button id="done-shopping" class="btn-primary">Done Shopping</button>
+          <h3>Store Deals</h3>
+          <div id="deals-list"></div>
+        </section>
+
+        <!-- Saved Recipes -->
+        <section id="saved-recipes" class="view">
+          <h2>Saved Recipes</h2>
+          <div id="saved-results"></div>
+        </section>
+
+        <!-- Profile -->
+        <section id="profile" class="view">
+          <h2>Profile</h2>
+          <article class="profile-card">
+            <h3>Account</h3>
+            <form id="account-form" novalidate>
+              <label for="acct-username">Username</label>
+              <input type="text" id="acct-username" maxlength="30">
+              <label for="acct-email">Email</label>
+              <input type="email" id="acct-email">
+              <label for="acct-phone">Phone Number <span class="optional">(optional)</span></label>
+              <input type="tel" id="acct-phone" maxlength="20">
+              <label for="acct-password">New Password <span class="optional">(leave blank to keep)</span></label>
+              <input type="password" id="acct-password" autocomplete="new-password">
+              <p class="field-error" id="account-error" hidden></p>
+              <button type="submit" class="btn-primary">Save Account</button>
+            </form>
+          </article>
+          <article class="profile-card">
+            <h3>Dietary Preferences</h3>
+            <div id="dietary-pref-list"></div>
+            <form id="custom-diet-form" novalidate>
+              <div class="form-row">
+                <input type="text" id="custom-diet-tag" placeholder="Add custom tag (e.g. no-mushrooms)"
+                       maxlength="40" autocomplete="off">
+                <button type="submit" class="btn-secondary">Add Tag</button>
+              </div>
+            </form>
+          </article>
+          <article class="profile-card">
+            <h3>Equipment</h3>
+            <div id="equipment-pref-list"></div>
+          </article>
+          <button id="logout-btn" class="btn-danger">Log Out</button>
+        </section>
+
+        <!-- About/Help -->
+        <section id="about-help" class="view">
+          <h2>About / Help</h2>
+          <article class="help-content">
+            <h3>What is MealMate?</h3>
+            <p>MealMate helps college students cook cheap meals with the ingredients
+            they already have, cut down on takeout, and stop wasting food.</p>
+            <h3>How to use it</h3>
+            <ol>
+              <li><strong>Log in or create an account</strong> &mdash; your pantry
+                and preferences save to your Profile.</li>
+              <li><strong>Manage Food</strong> &mdash; type in what&rsquo;s in your
+                fridge or pantry.</li>
+              <li><strong>Filters</strong> &mdash; set your budget, equipment,
+                allergies, and any ingredients to exclude.</li>
+              <li><strong>Find Meals</strong> &mdash; quick-tap ingredients or use
+                the search bar, then pick a recipe. Closest matches sort first.</li>
+              <li><strong>Recipe Details</strong> &mdash; photo, steps, appliances,
+                calories/macros, and <em>Mark as Cooked</em> to deduct used
+                ingredients from your pantry.</li>
+              <li><strong>Shopping</strong> &mdash; missing ingredients become a
+                checklist with local store deals. Check items off, then hit
+                <em>Done Shopping</em> to move them into your pantry.</li>
+              <li><strong>Saved Recipes</strong> &mdash; bookmark favorites with
+                the heart button.</li>
+            </ol>
+            <h3>Tips</h3>
+            <ul>
+              <li>Staples like salt, pepper, oil, and butter are ignored when
+                matching &mdash; we assume your roommates have them.</li>
+              <li>Quantities are optional plain text &mdash; &ldquo;half a
+                carton&rdquo; works fine.</li>
+            </ul>
+          </article>
+        </section>
+      </main>
+
+      <!-- Persistent bottom nav: Find Meals, Manage Food, Shopping, Filters, Saved -->
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button data-view="find-meals"><span class="nav-icon">&#128269;</span><span>Find Meals</span></button>
+        <button data-view="manage-food"><span class="nav-icon">&#127858;</span><span>Manage Food</span></button>
+        <button data-view="shopping"><span class="nav-icon">&#128722;</span><span>Shopping</span></button>
+        <button data-view="filters"><span class="nav-icon">&#9881;</span><span>Filters</span></button>
+        <button data-view="saved-recipes"><span class="nav-icon">&#11088;</span><span>Saved</span></button>
+      </nav>
+    </div>
+
+    <!-- All-red confirmation modal (Mark as Cooked / Clear All) -->
+    <div id="confirm-modal" class="modal-overlay" role="alertdialog" aria-modal="true" hidden>
+      <div class="modal-danger">
+        <h3 id="confirm-title">Are you sure?</h3>
+        <p id="confirm-message"></p>
+        <div class="modal-actions">
+          <button id="confirm-cancel" class="btn-secondary">Cancel</button>
+          <button id="confirm-accept" class="btn-danger">Confirm</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="/src/index.js"></script>

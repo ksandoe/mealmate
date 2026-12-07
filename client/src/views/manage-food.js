@@ -1,7 +1,7 @@
-// Manage Food view: Add Ingredient -> Food Inventory, plus
-// "Mark as Cooked" and "Clear All" (with confirmation).
-// All mutations go through the API; the duplicate-merge rule is
-// enforced server-side.
+// Manage Food view: Add Ingredient -> Food Inventory, alphabetical
+// default sort with a category filter, and "Clear All" behind the
+// all-red confirmation modal. "Mark as Cooked" moved to Recipe
+// Details per Spec 3.
 
 import {
   getPantry,
@@ -13,20 +13,28 @@ import {
   state,
   escapeHtml,
   showFieldError,
-  showAppError
+  showAppError,
+  confirmDanger
 } from '../state.js';
 
 const renderPantryList = () => {
   const list = document.getElementById('pantry-list');
-  if (state.pantry.length === 0) {
-    list.innerHTML = '<p class="view-hint">Your pantry is empty. Add something above.</p>';
+  const category = state.pantryCategoryFilter;
+  const items = [...state.pantry]
+    .filter(item => !category || item.foodCategory === category)
+    .sort((a, b) => a.ingredientName.localeCompare(b.ingredientName));   // alphabetical default
+
+  if (items.length === 0) {
+    list.innerHTML = `<p class="view-hint">${category
+      ? `No ${escapeHtml(category)} items.` : 'Your pantry is empty. Add something above.'}</p>`;
     return;
   }
 
-  list.innerHTML = state.pantry.map(item => `
+  list.innerHTML = items.map(item => `
     <div class="ingredient-item">
       <span>${escapeHtml(item.ingredientName)}${item.quantityStatus
-        ? ` <span class="quantity">&mdash; ${escapeHtml(item.quantityStatus)}</span>` : ''}</span>
+        ? ` <span class="quantity">&mdash; ${escapeHtml(item.quantityStatus)}</span>` : ''}
+        <span class="category-tag">${escapeHtml(item.foodCategory)}</span></span>
       <button type="button" data-id="${item.pantryItemId}">Remove</button>
     </div>
   `).join('');
@@ -46,7 +54,7 @@ const renderPantryList = () => {
 
 // Re-fetch pantry state from the API.
 export const refreshPantry = async () => {
-  state.pantry = await getPantry(state.profile.profileId);
+  state.pantry = await getPantry(state.user.userId);
   renderPantryList();
 };
 
@@ -54,6 +62,13 @@ export const setupManageFood = () => {
   const form = document.getElementById('pantry-form');
   const nameInput = document.getElementById('pantry-ingredient-name');
   const quantityInput = document.getElementById('pantry-ingredient-quantity');
+  const categoryInput = document.getElementById('pantry-ingredient-category');
+  const categoryFilter = document.getElementById('pantry-category-filter');
+
+  categoryFilter.addEventListener('change', () => {
+    state.pantryCategoryFilter = categoryFilter.value;
+    renderPantryList();
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -65,7 +80,12 @@ export const setupManageFood = () => {
     showFieldError('pantry-error', '');
     try {
       // Server merges duplicates by name (case-insensitive).
-      await addPantryItem(state.profile.profileId, name, quantityInput.value.trim() || null);
+      await addPantryItem(
+        state.user.userId,
+        name,
+        quantityInput.value.trim() || null,
+        categoryInput.value
+      );
       nameInput.value = '';
       quantityInput.value = '';
       await refreshPantry();
@@ -74,30 +94,21 @@ export const setupManageFood = () => {
     }
   });
 
-  // Spec: warn if quantities are unspecified, but let the action finish.
-  document.getElementById('mark-cooked').addEventListener('click', () => {
-    const unspecified = state.pantry.filter(item => !item.quantityStatus);
-    if (unspecified.length > 0) {
-      alert(
-        `Heads up: ${unspecified.length} item(s) have no quantity ` +
-        `(${unspecified.map(i => i.ingredientName).join(', ')}). ` +
-        'Marking as cooked anyway.'
-      );
-    } else {
-      alert('Marked as cooked.');
-    }
-  });
-
+  // Spec 3: Clear All triggers the all-red confirmation modal.
   document.getElementById('clear-pantry').addEventListener('click', async () => {
     if (state.pantry.length === 0) return;
-    if (confirm('Clear your entire pantry? This cannot be undone.')) {
-      try {
-        await clearPantry(state.profile.profileId);
-        state.pantry = [];
-        renderPantryList();
-      } catch (err) {
-        showAppError(err);
-      }
+    const ok = await confirmDanger({
+      title: 'Clear Entire Pantry?',
+      message: `This will permanently remove all ${state.pantry.length} item(s) from your pantry. This cannot be undone.`,
+      confirmText: 'Clear All'
+    });
+    if (!ok) return;
+    try {
+      await clearPantry(state.user.userId);
+      state.pantry = [];
+      renderPantryList();
+    } catch (err) {
+      showAppError(err);
     }
   });
 

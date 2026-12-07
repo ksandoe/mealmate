@@ -1,4 +1,4 @@
-// Grocery list routes: checklist rows per profile plus the
+// Grocery list routes: checklist rows per user plus the
 // "Done Shopping" checkout. Per the spec's "Waiting on Checkout"
 // rule, checking a box only flips is_checked; items move into the
 // pantry only when POST /checkout is called.
@@ -10,21 +10,21 @@ const { normalizeName } = require('../services/matching');
 
 const router = express.Router();
 
-const requireProfileId = (req) => {
-  const profileId = req.query.profileId || req.body?.profileId;
-  if (!profileId) throw badRequest('profileId is required');
-  return profileId;
+const requireUserId = (req) => {
+  const userId = req.query.userId || req.body?.userId;
+  if (!userId) throw badRequest('userId is required');
+  return userId;
 };
 
-// POST /api/grocery-list/checkout { profileId }
+// POST /api/grocery-list/checkout { userId }
 // Registered before /:id so 'checkout' isn't read as an id.
 router.post('/checkout', asyncHandler(async (req, res) => {
-  const profileId = requireProfileId(req);
+  const userId = requireUserId(req);
 
   const { data: checked, error: listError } = await supabase
     .from('grocery_list_item')
     .select('*')
-    .eq('profile_id', profileId)
+    .eq('user_id', userId)
     .eq('is_checked', true);
   if (listError) throw throwSupabase(listError);
 
@@ -36,14 +36,14 @@ router.post('/checkout', asyncHandler(async (req, res) => {
   const { data: pantry, error: pantryError } = await supabase
     .from('pantry_ingredient')
     .select('ingredient_name')
-    .eq('profile_id', profileId);
+    .eq('user_id', userId);
   if (pantryError) throw throwSupabase(pantryError);
   const pantryNames = new Set(pantry.map(p => normalizeName(p.ingredient_name)));
 
   const newRows = checked
     .filter(item => !pantryNames.has(normalizeName(item.item_name)))
     .map(item => ({
-      profile_id: profileId,
+      user_id: userId,
       ingredient_name: item.item_name,
       quantity_status: null
     }));
@@ -58,27 +58,27 @@ router.post('/checkout', asyncHandler(async (req, res) => {
   const { error: deleteError } = await supabase
     .from('grocery_list_item')
     .delete()
-    .eq('profile_id', profileId)
+    .eq('user_id', userId)
     .eq('is_checked', true);
   if (deleteError) throw throwSupabase(deleteError);
 
   res.json({ moved: checked.length, addedToPantry: newRows.length });
 }));
 
-// GET /api/grocery-list?profileId=<uuid>
+// GET /api/grocery-list?userId=<uuid>
 router.get('/', asyncHandler(async (req, res) => {
   const { data, error } = await supabase
     .from('grocery_list_item')
     .select('*')
-    .eq('profile_id', requireProfileId(req))
+    .eq('user_id', requireUserId(req))
     .order('item_name');
   if (error) throw throwSupabase(error);
   res.json({ items: data });
 }));
 
-// POST /api/grocery-list { profileId, itemName }
+// POST /api/grocery-list { userId, itemName }
 router.post('/', asyncHandler(async (req, res) => {
-  const profileId = requireProfileId(req);
+  const userId = requireUserId(req);
   const itemName = String(req.body.itemName || '').trim();
   if (!itemName) throw badRequest('itemName is required');
 
@@ -86,7 +86,7 @@ router.post('/', asyncHandler(async (req, res) => {
   const { data: existing, error: findError } = await supabase
     .from('grocery_list_item')
     .select('*')
-    .eq('profile_id', profileId)
+    .eq('user_id', userId)
     .ilike('item_name', normalizeName(itemName))
     .maybeSingle();
   if (findError) throw throwSupabase(findError);
@@ -94,7 +94,7 @@ router.post('/', asyncHandler(async (req, res) => {
 
   const { data, error } = await supabase
     .from('grocery_list_item')
-    .insert({ profile_id: profileId, item_name: itemName, is_checked: false })
+    .insert({ user_id: userId, item_name: itemName, is_checked: false })
     .select()
     .single();
   if (error) throw throwSupabase(error);

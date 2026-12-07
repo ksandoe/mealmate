@@ -1,16 +1,20 @@
-// Find Meals view: Enter Ingredients -> Search Recipes -> Recipe Results.
-// Search runs against the API, which applies the staple-bypass and
-// filter rules server-side.
+// Find Meals view (home): quick-tap chips + autocomplete search bar
+// in the header, entered-ingredient list, recipe results feed with
+// photos, portion costs, and save hearts. Closest match sorts first.
 
-import { searchRecipes } from '../services/api.js';
+import { searchRecipes, getIngredientSuggestions } from '../services/api.js';
 import {
   state,
   escapeHtml,
   normalizeName,
-  showFieldError,
   showAppError,
-  showView
+  showView,
+  registerViewRefresh
 } from '../state.js';
+import { recipeCardHtml, bindRecipeCards } from './recipe-cards.js';
+
+// Quick-tap chips for the most common dorm ingredients.
+const QUICK_TAP_ITEMS = ['eggs', 'milk', 'bread', 'chicken', 'rice', 'cheese'];
 
 // Client-side copy of the matching rule, used by Recipe Details to
 // compute what the pantry is missing for one recipe.
@@ -26,8 +30,21 @@ export const matchRecipe = (recipe, availableNames) => {
   return { recipe, matchPercent, missing };
 };
 
+const addSearchIngredient = (name) => {
+  const trimmed = name.trim();
+  if (!trimmed) return;
+  if (!state.searchIngredients.some(ing => normalizeName(ing) === normalizeName(trimmed))) {
+    state.searchIngredients.push(trimmed);
+    renderIngredientList();
+  }
+};
+
 const renderIngredientList = () => {
   const list = document.getElementById('ingredient-list');
+  if (state.searchIngredients.length === 0) {
+    list.innerHTML = '<p class="view-hint">No ingredients entered - search matches your pantry.</p>';
+    return;
+  }
   list.innerHTML = state.searchIngredients.map((ing, index) => `
     <div class="ingredient-item">
       <span>${escapeHtml(ing)}</span>
@@ -50,46 +67,18 @@ const renderResults = () => {
       '<p class="view-hint">No recipes matched. Try fewer ingredients or loosen your filters.</p>';
     return;
   }
-
-  container.innerHTML = state.lastResults.map(({ recipe, matchPercent, missing }) => `
-    <article class="recipe-card" data-recipe-id="${recipe.recipeId}" tabindex="0">
-      <h3>${escapeHtml(recipe.recipeName)}</h3>
-      <p class="meta">
-        ~$${recipe.estimatedCost.toFixed(2)} &middot;
-        ${recipe.cookTimeMinutes} min cook &middot;
-        ${escapeHtml(recipe.requiredAppliances.join(', '))}
-      </p>
-      <span class="match-percentage">${matchPercent}% match</span>
-      ${missing.length > 0
-        ? `<p class="missing">Missing: ${missing.map(escapeHtml).join(', ')}</p>`
-        : '<p class="missing missing--none">You have everything!</p>'}
-    </article>
-  `).join('');
-
-  const openDetails = (card) => {
-    state.selectedRecipeId = card.dataset.recipeId;
-    showView('recipe-details');
-  };
-
-  container.querySelectorAll('.recipe-card').forEach(card => {
-    card.addEventListener('click', () => openDetails(card));
-    card.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        openDetails(card);
-      }
-    });
-  });
+  container.innerHTML = state.lastResults.map(r => recipeCardHtml(r.recipe, r)).join('');
+  bindRecipeCards(container);
 };
 
 const runSearch = async (searchBtn) => {
   searchBtn.disabled = true;
   searchBtn.textContent = 'Searching...';
   try {
-    // Empty search box = match against the profile's pantry instead.
+    // Empty ingredient box = match against the user's pantry instead.
     state.lastResults = await searchRecipes({
       ingredients: state.searchIngredients,
-      profileId: state.profile.profileId,
+      userId: state.user.userId,
       filters: state.filters
     });
     renderResults();
@@ -101,29 +90,82 @@ const runSearch = async (searchBtn) => {
   }
 };
 
-export const setupFindMeals = () => {
-  const form = document.getElementById('ingredient-form');
-  const input = document.getElementById('ingredient-name');
-  const searchBtn = document.getElementById('search-recipes');
+// ---- header: global search bar + autocomplete + quick-tap chips ----
 
-  form.addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = input.value.trim();
-    if (!name) {
-      showFieldError('ingredient-error', 'Enter an ingredient name first.');
+const renderQuickTaps = () => {
+  const container = document.getElementById('quick-taps');
+  container.innerHTML = QUICK_TAP_ITEMS.map(name =>
+    `<button type="button" class="chip" data-name="${escapeHtml(name)}">+ ${escapeHtml(name)}</button>`
+  ).join('');
+  container.querySelectorAll('.chip').forEach(chip => {
+    chip.addEventListener('click', () => addSearchIngredient(chip.dataset.name));
+  });
+};
+
+// Closest-match autocomplete: prefix matches first, then substring.
+const autocompleteMatches = (text) => {
+  const q = normalizeName(text);
+  if (!q) return [];
+  const starts = [];
+  const contains = [];
+  for (const name of state.suggestions) {
+    const n = normalizeName(name);
+    if (n.startsWith(q)) starts.push(name);
+    else if (n.includes(q)) contains.push(name);
+  }
+  return [...starts, ...contains].slice(0, 6);
+};
+
+const setupGlobalSearch = () => {
+  const input = document.getElementById('global-search');
+  const listEl = document.getElementById('autocomplete-list');
+
+  const closeList = () => { listEl.hidden = true; };
+
+  input.addEventListener('input', () => {
+    const matches = autocompleteMatches(input.value);
+    if (matches.length === 0) {
+      closeList();
       return;
     }
-    if (state.searchIngredients.some(ing => normalizeName(ing) === normalizeName(name))) {
-      showFieldError('ingredient-error', `"${name}" is already in your list.`);
-      return;
-    }
-    showFieldError('ingredient-error', '');
-    state.searchIngredients.push(name);
-    input.value = '';
-    renderIngredientList();
+    listEl.innerHTML = matches.map(name =>
+      `<button type="button" class="autocomplete-item" data-name="${escapeHtml(name)}">${escapeHtml(name)}</button>`
+    ).join('');
+    listEl.hidden = false;
+    listEl.querySelectorAll('.autocomplete-item').forEach(item => {
+      item.addEventListener('mousedown', (e) => {
+        e.preventDefault();           // keep focus before blur hides the list
+        addSearchIngredient(item.dataset.name);
+        input.value = '';
+        closeList();
+        showView('find-meals');
+      });
+    });
   });
 
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && input.value.trim()) {
+      addSearchIngredient(input.value);
+      input.value = '';
+      closeList();
+      showView('find-meals');
+    }
+    if (e.key === 'Escape') closeList();
+  });
+  input.addEventListener('blur', () => setTimeout(closeList, 150));
+};
+
+export const setupFindMeals = () => {
+  const searchBtn = document.getElementById('search-recipes');
   searchBtn.addEventListener('click', () => runSearch(searchBtn));
 
+  renderQuickTaps();
+  setupGlobalSearch();
+  registerViewRefresh('find-meals', renderIngredientList);
   renderIngredientList();
+
+  // Load the autocomplete vocabulary once (non-blocking).
+  getIngredientSuggestions()
+    .then(names => { state.suggestions = names; })
+    .catch(() => {});   // autocomplete is best-effort
 };

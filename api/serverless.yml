@@ -1,0 +1,36 @@
+service: mealmate-api
+
+provider:
+  name: aws
+  runtime: nodejs20.x
+  region: us-east-1
+  environment:
+    # Set before deploy (never commit real values):
+    #   export SUPABASE_URL=https://<project>.supabase.co
+    #   export SUPABASE_SECRET_KEY=<service role key>
+    SUPABASE_URL: ${env:SUPABASE_URL}
+    SUPABASE_SECRET_KEY: ${env:SUPABASE_SECRET_KEY}
+  httpApi:
+    cors:
+      allowedOrigins:
+        - '*'
+      allowedHeaders:
+        - Content-Type
+      allowedMethods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+
+functions:
+  api:
+    handler: handler.api
+    events:
+      - httpApi:
+          path: /api/{proxy+}
+          method: any
+      - httpApi:
+          path: /
+          method: any

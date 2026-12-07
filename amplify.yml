@@ -1,0 +1,21 @@
+version: 1
+# AWS Amplify build spec for the MealMate Vite client.
+# Set VITE_API_URL in the Amplify console (Environment variables)
+# to your deployed API base URL, e.g. https://xxxx.execute-api.us-east-1.amazonaws.com
+applications:
+  - appRoot: client
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - npm ci
+        build:
+          commands:
+            - npm run build
+      artifacts:
+        baseDirectory: dist
+        files:
+          - '**/*'
+      cache:
+        paths:
+          - node_modules/**/*
