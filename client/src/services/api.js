@@ -3,10 +3,15 @@
 // talks to Supabase. In dev, Vite proxies /api to localhost:3001;
 // in production, set VITE_API_URL to the deployed API (Lambda) URL.
 
-const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
+// BASE is the API *origin* only; every route lives under /api.
+// Accepts VITE_API_URL with or without a trailing /api or slash so
+// either form of the deployed URL works.
+const BASE = (import.meta.env.VITE_API_URL || '')
+  .replace(/\/$/, '')
+  .replace(/\/api$/, '');
 
 const request = async (path, options = {}) => {
-  const res = await fetch(`${BASE}${path}`, {
+  const res = await fetch(`${BASE}/api${path}`, {
     headers: { 'Content-Type': 'application/json' },
     ...options
   });
